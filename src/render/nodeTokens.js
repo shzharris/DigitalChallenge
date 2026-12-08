@@ -73,8 +73,8 @@ export class NodeTokenManager {
   buildForLevel(anchors, gridToWorld) {
     this.clear();
 
-    const tokenRadius = 0.295;
-    const tokenDepth = 0.06;
+    const tokenRadius = 0.315;
+    const tokenDepth = 0.05;
 
     for (const [numStr, [r, c]] of Object.entries(anchors)) {
       const num = Number(numStr);
@@ -82,12 +82,12 @@ export class NodeTokenManager {
       const root = new THREE.Group();
       root.position.set(pos.x, pos.y, 0);
 
-      // Soft shadow beneath token
-      const shadowGeo = new THREE.CircleGeometry(tokenRadius * 1.08, 32);
+      // Ultra-subtle shadow beneath token
+      const shadowGeo = new THREE.CircleGeometry(tokenRadius * 1.04, 32);
       const shadowMat = new THREE.MeshBasicMaterial({
         color: 0x000000,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.08,
         depthWrite: false
       });
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
