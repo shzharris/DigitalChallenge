@@ -1,5 +1,7 @@
 import { TOTAL_CELLS } from './generator.js';
 
+export const MAX_HINTS_PER_LEVEL = 3;
+
 export class GameState {
   constructor(level) {
     this.loadLevel(level);
@@ -15,15 +17,18 @@ export class GameState {
     }
 
     this.startCell = level.anchors[1];
-    this.path = []; // Array of [r, c]. Empty means idle before touching 1
-    this.history = []; // Stack of path snapshots (each stroke pushes previous state)
+    this.path = [];
+    this.history = [];
     this.strokeStartSnapshot = null;
     this.isDrawing = false;
 
     this.errorLocked = false;
     this.errorMessage = '';
     this.completed = false;
+
     this.hintCount = 0;
+    this.maxHints = MAX_HINTS_PER_LEVEL;
+    this.hintLockedUntilMove = false;
     this.lastHitAnchor = null;
   }
 
@@ -32,8 +37,15 @@ export class GameState {
     return this.anchorGrid[r][c];
   }
 
+  findInPath(r, c) {
+    for (let i = 0; i < this.path.length; i++) {
+      if (this.path[i][0] === r && this.path[i][1] === c) return i;
+    }
+    return -1;
+  }
+
   isInPath(r, c) {
-    return this.path.some(([pr, pc]) => pr === r && pc === c);
+    return this.findInPath(r, c) !== -1;
   }
 
   getHead() {
@@ -44,16 +56,23 @@ export class GameState {
     return p.map(([r, c]) => [r, c]);
   }
 
+  getHintsRemaining() {
+    return Math.max(0, this.maxHints - this.hintCount);
+  }
+
+  canUseHint() {
+    return !this.completed && this.getHintsRemaining() > 0 && !this.hintLockedUntilMove;
+  }
+
   /**
    * Called on pointerdown on a grid cell.
-   * Returns { started: boolean, changed: boolean }
+   * Also supports pressing anywhere on an already-drawn path cell to trim/resume smoothly from there.
    */
   beginStroke(r, c) {
     if (this.completed || this.errorLocked) {
       return { started: false, changed: false };
     }
 
-    // Idle state: start at anchor 1, OR clicking a cell adjacent to 1 auto-starts from 1 -> (r, c)
     if (this.path.length === 0) {
       const [sr, sc] = this.startCell;
       if (r === sr && c === sc) {
@@ -68,6 +87,7 @@ export class GameState {
         this.strokeStartSnapshot = [];
         this.path = [[sr, sc], [r, c]];
         this.isDrawing = true;
+        this.hintLockedUntilMove = false;
         this.checkInstantCompletion();
         return { started: true, changed: true };
       }
@@ -82,80 +102,106 @@ export class GameState {
       return { started: true, changed: false };
     }
 
-    // Click/press on an orthogonal neighbor of head -> advance immediately & keep drawing
+    // Press on an orthogonal neighbor of head -> advance immediately & keep drawing
     const dist = Math.abs(head[0] - r) + Math.abs(head[1] - c);
-    if (dist === 1) {
+    if (dist === 1 && !this.isInPath(r, c)) {
       this.strokeStartSnapshot = this.clonePath();
       this.isDrawing = true;
       const changed = this.stepTo(r, c);
+      if (changed) this.hintLockedUntilMove = false;
       return { started: true, changed };
     }
 
-    // Clicking on the previous cell (backtrack 1 step)
-    if (this.path.length >= 2) {
-      const prev = this.path[this.path.length - 2];
-      if (prev[0] === r && prev[1] === c) {
-        this.strokeStartSnapshot = this.clonePath();
-        this.isDrawing = true;
-        this.path.pop();
-        return { started: true, changed: true };
-      }
+    // Press on an earlier cell in the existing path -> rewind to that cell and keep dragging smoothly
+    const existingIdx = this.findInPath(r, c);
+    if (existingIdx !== -1 && existingIdx < this.path.length - 1) {
+      this.strokeStartSnapshot = this.clonePath();
+      this.path = this.path.slice(0, existingIdx + 1);
+      this.isDrawing = true;
+      this.hintLockedUntilMove = false;
+      return { started: true, changed: true };
     }
 
     return { started: false, changed: false };
   }
 
   /**
-   * Called on pointermove while isDrawing === true.
-   * Supports smooth orthogonal stepping, L-corner interpolation for fast swipes, and backtracking.
+   * Robust multi-cell continuous dragging:
+   * - If pointer pulls back onto any recent cell in the path, smoothly rewinds to it.
+   * - If pointer moves fast across multiple cells (straight or diagonal), walks step-by-step
+   *   so the pipe NEVER breaks or drops during fast mouse/touch swipes.
    */
   dragTo(r, c) {
     if (!this.isDrawing || this.completed || this.errorLocked) return false;
     const head = this.getHead();
     if (!head || (head[0] === r && head[1] === c)) return false;
 
-    const dist = Math.abs(head[0] - r) + Math.abs(head[1] - c);
-    if (dist === 1) {
-      return this.stepTo(r, c);
+    // 1. Fast backtrack onto an existing cell near the tail of the path
+    const idxInPath = this.findInPath(r, c);
+    if (idxInPath !== -1 && idxInPath < this.path.length - 1) {
+      // Allow smooth rewind up to 6 cells back in one fast flick (avoids accidental teleport across loops)
+      if (this.path.length - 1 - idxInPath <= 6) {
+        this.path = this.path.slice(0, idxInPath + 1);
+        this.hintLockedUntilMove = false;
+        return true;
+      }
+      return false;
     }
 
-    // Fast diagonal swipe interpolation (Manhattan distance 2 on a 2x2 corner)
-    if (dist === 2 && head[0] !== r && head[1] !== c) {
-      const bridgeA = [head[0], c];
-      const bridgeB = [r, head[1]];
-      const validA = !this.isInPath(bridgeA[0], bridgeA[1]);
-      const validB = !this.isInPath(bridgeB[0], bridgeB[1]);
-      if (validA && !validB) {
-        const s1 = this.stepTo(bridgeA[0], bridgeA[1]);
-        const s2 = this.stepTo(r, c);
-        return s1 || s2;
+    // 2. Greedy orthogonal stepping from head toward (r, c)
+    let anyChanged = false;
+    let guard = 0;
+    const maxSteps = 12;
+
+    while (guard < maxSteps && !this.completed) {
+      guard++;
+      const cur = this.getHead();
+      if (cur[0] === r && cur[1] === c) break;
+
+      const dr = r - cur[0];
+      const dc = c - cur[1];
+      const stepR = dr === 0 ? 0 : dr > 0 ? 1 : -1;
+      const stepC = dc === 0 ? 0 : dc > 0 ? 1 : -1;
+
+      const candidates = [];
+      if (Math.abs(dr) >= Math.abs(dc)) {
+        if (stepR !== 0) candidates.push([cur[0] + stepR, cur[1]]);
+        if (stepC !== 0) candidates.push([cur[0], cur[1] + stepC]);
+      } else {
+        if (stepC !== 0) candidates.push([cur[0], cur[1] + stepC]);
+        if (stepR !== 0) candidates.push([cur[0] + stepR, cur[1]]);
       }
-      if (validB && !validA) {
-        const s1 = this.stepTo(bridgeB[0], bridgeB[1]);
-        const s2 = this.stepTo(r, c);
-        return s1 || s2;
-      }
-      if (validA && validB) {
-        // Prefer bridge that doesn't step on a wrong anchor
+
+      // Filter to unvisited cells; if both L-corner bridges are open, prefer one without wrong-order anchor
+      const openCandidates = candidates.filter(([nr, nc]) => !this.isInPath(nr, nc));
+      if (openCandidates.length === 0) break;
+
+      let chosen = openCandidates[0];
+      if (openCandidates.length === 2) {
         const nextExpected = this.getNextExpectedAnchor();
-        const aAnchor = this.getAnchorAt(bridgeA[0], bridgeA[1]);
-        const bAnchor = this.getAnchorAt(bridgeB[0], bridgeB[1]);
-        const aBad = aAnchor !== 0 && aAnchor !== nextExpected;
-        const bBad = bAnchor !== 0 && bAnchor !== nextExpected;
-        const chosen = aBad && !bBad ? bridgeB : bridgeA;
-        const s1 = this.stepTo(chosen[0], chosen[1]);
-        const s2 = this.stepTo(r, c);
-        return s1 || s2;
+        const a0 = this.getAnchorAt(openCandidates[0][0], openCandidates[0][1]);
+        const a1 = this.getAnchorAt(openCandidates[1][0], openCandidates[1][1]);
+        const bad0 = a0 !== 0 && a0 !== nextExpected;
+        const bad1 = a1 !== 0 && a1 !== nextExpected;
+        if (bad0 && !bad1) {
+          chosen = openCandidates[1];
+        }
+      }
+
+      if (this.stepTo(chosen[0], chosen[1])) {
+        anyChanged = true;
+        this.hintLockedUntilMove = false;
+      } else {
+        break;
       }
     }
 
-    return false;
+    return anyChanged;
   }
 
   stepTo(r, c) {
     if (this.completed) return false;
 
-    // Backtrack if moving onto the previous cell
     if (this.path.length >= 2) {
       const prev = this.path[this.path.length - 2];
       if (prev[0] === r && prev[1] === c) {
@@ -164,12 +210,10 @@ export class GameState {
       }
     }
 
-    // Prevent self-intersection
     if (this.isInPath(r, c)) return false;
 
     this.path.push([r, c]);
 
-    // Track anchor hit for bounce feedback
     const anchor = this.getAnchorAt(r, c);
     if (anchor > 0) {
       this.lastHitAnchor = anchor;
@@ -188,10 +232,6 @@ export class GameState {
     return expected;
   }
 
-  /**
-   * Validates the current path for rule violations.
-   * Returns { valid: boolean, errorMessage: string, firstInvalidIndex: number }
-   */
   validatePath() {
     let expected = 1;
     for (let i = 0; i < this.path.length; i++) {
@@ -209,7 +249,6 @@ export class GameState {
       }
     }
 
-    // Reached the final number N without filling all 49 cells
     if (expected === this.maxNum + 1 && this.path.length < TOTAL_CELLS) {
       return {
         valid: false,
@@ -235,10 +274,6 @@ export class GameState {
     return false;
   }
 
-  /**
-   * Called on pointerup (pause).
-   * Records stroke history and runs pause validation (Fig 2 error lock).
-   */
   endStroke() {
     if (!this.isDrawing) return { validated: false };
     this.isDrawing = false;
@@ -251,9 +286,10 @@ export class GameState {
         ));
 
     if (changed) {
-      // If user only clicked cell 1 and released without dragging further, keep [1] selected without spamming history
       if (!(this.strokeStartSnapshot.length === 0 && this.path.length === 1)) {
         this.history.push(this.strokeStartSnapshot);
+        // Player performed a real manual move -> unlock next hint if remaining
+        this.hintLockedUntilMove = false;
       }
     }
     this.strokeStartSnapshot = null;
@@ -279,16 +315,10 @@ export class GameState {
     return this.errorLocked || this.history.length > 0 || this.path.length > 1;
   }
 
-  /**
-   * Undo action:
-   * - If errorLocked: rolls back to the last valid prefix before the violation (or previous snapshot) and unlocks.
-   * - Otherwise: pops last stroke snapshot from history.
-   */
   undo() {
     if (!this.canUndo()) return false;
 
     if (this.errorLocked) {
-      // Restore previous stroke if it was valid; otherwise trim right before the first invalid cell
       while (this.history.length > 0) {
         const snap = this.history.pop();
         this.path = snap;
@@ -323,16 +353,15 @@ export class GameState {
 
   /**
    * Hint action:
-   * Aligns current path to the unique solution prefix (trimming any diverged tail)
-   * and extends forward toward the next anchor (up to 5 steps per click).
+   * - Max 3 hints per level.
+   * - After using a hint, locks until the player makes at least one manual move.
    */
   applyHint() {
-    if (this.completed) return null;
+    if (!this.canUseHint()) return null;
 
     const sol = this.level.solution;
     const prevSnapshot = this.clonePath();
 
-    // Find longest matching prefix with the unique solution
     let matchLen = 0;
     while (
       matchLen < this.path.length &&
@@ -343,11 +372,9 @@ export class GameState {
       matchLen++;
     }
 
-    // Clear error state if present
     this.errorLocked = false;
     this.errorMessage = '';
 
-    // Determine target index: extend at least 1 cell, up to next anchor or max 5 new cells
     let targetLen = Math.max(matchLen, 1);
     let added = 0;
     while (targetLen < sol.length && added < 5) {
@@ -362,13 +389,15 @@ export class GameState {
     this.history.push(prevSnapshot);
     this.path = sol.slice(0, targetLen).map(([r, c]) => [r, c]);
     this.hintCount++;
+    this.hintLockedUntilMove = true;
 
     const highlightedCells = this.path.slice(Math.max(matchLen, 0));
     this.checkInstantCompletion();
     return {
       trimmed: matchLen < prevSnapshot.length,
       highlightedCells,
-      completed: this.completed
+      completed: this.completed,
+      hintsRemaining: this.getHintsRemaining()
     };
   }
 }

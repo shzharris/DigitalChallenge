@@ -39,7 +39,7 @@ function createNumberTexture(num) {
 export class NodeTokenManager {
   constructor(parentGroup) {
     this.group = new THREE.Group();
-    this.group.position.z = 0.25;
+    this.group.position.z = 0.42;
     parentGroup.add(this.group);
 
     this.tokens = new Map(); // num -> { root, bounce, ring }

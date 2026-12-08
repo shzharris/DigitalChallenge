@@ -117,9 +117,9 @@ export class BoardScene {
   }
 
   /**
-   * Converts client pointer coordinates to exact [row, col] or null if outside board.
+   * Converts client pointer coordinates to Three.js world Vector2.
    */
-  clientToGrid(clientX, clientY) {
+  clientToWorld(clientX, clientY) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
 
@@ -128,14 +128,40 @@ export class BoardScene {
 
     const worldX = nx * (this.worldSpan / 2);
     const worldY = ny * (this.worldSpan / 2);
+    return new THREE.Vector2(worldX, worldY);
+  }
 
-    const col = Math.floor(worldX + this.size / 2);
-    const row = Math.floor(this.size / 2 - worldY);
+  /**
+   * Converts client pointer coordinates to exact [row, col] or null if outside board.
+   * When clampToBoard is true (used during active drag), clamps cursor to board edge so
+   * fast mouse swipes near the border never break or drop the stroke.
+   */
+  clientToGrid(clientX, clientY, clampToBoard = false) {
+    const world = this.clientToWorld(clientX, clientY);
+    if (!world) return null;
+
+    let col = Math.floor(world.x + this.size / 2);
+    let row = Math.floor(this.size / 2 - world.y);
+
+    if (clampToBoard) {
+      row = Math.max(0, Math.min(this.size - 1, row));
+      col = Math.max(0, Math.min(this.size - 1, col));
+      return [row, col];
+    }
 
     if (row < 0 || row >= this.size || col < 0 || col >= this.size) {
       return null;
     }
     return [row, col];
+  }
+
+  setPointerPull(clientX, clientY, isDrawing) {
+    if (!isDrawing) {
+      this.pipeRenderer.setPointerPull(null, false);
+      return;
+    }
+    const world = this.clientToWorld(clientX, clientY);
+    this.pipeRenderer.setPointerPull(world, true);
   }
 
   buildStaticBoard() {

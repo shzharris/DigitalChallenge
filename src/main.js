@@ -17,11 +17,15 @@ const winBanner = document.getElementById('winBanner');
 const winTitle = document.getElementById('winTitle');
 const winStats = document.getElementById('winStats');
 const nextLevelBtn = document.getElementById('nextLevelBtn');
+const summaryCard = document.getElementById('summaryCard');
+const summaryList = document.getElementById('summaryList');
+const summaryTotalTime = document.getElementById('summaryTotalTime');
+const restartAllBtn = document.getElementById('restartAllBtn');
 const howtoCard = document.getElementById('howtoCard');
 const howtoToggle = document.getElementById('howtoToggle');
 
 let currentLevelIndex = 0;
-const clearedLevels = new Set();
+const levelClearTimes = new Map(); // levelId -> seconds
 const gameState = new GameState(LEVELS[currentLevelIndex]);
 const boardScene = new BoardScene(boardHost);
 
@@ -65,11 +69,35 @@ function renderLevelTabs() {
     btn.type = 'button';
     btn.className = 'level-tab';
     if (idx === currentLevelIndex) btn.classList.add('active');
-    if (clearedLevels.has(lv.id)) btn.classList.add('cleared');
-    btn.textContent = clearedLevels.has(lv.id) ? `第 ${lv.id} 关 ✓` : `第 ${lv.id} 关`;
+    if (levelClearTimes.has(lv.id)) btn.classList.add('cleared');
+    btn.textContent = levelClearTimes.has(lv.id) ? `第 ${lv.id} 关 ✓` : `第 ${lv.id} 关`;
     btn.addEventListener('click', () => loadLevel(idx));
     levelTabsEl.appendChild(btn);
   });
+}
+
+function renderSummaryCard() {
+  summaryList.innerHTML = '';
+  let totalSec = 0;
+  for (const lv of LEVELS) {
+    const t = levelClearTimes.get(lv.id) ?? 0;
+    totalSec += t;
+    const row = document.createElement('div');
+    row.className = 'summary-row';
+    row.innerHTML = `<span>第 ${lv.id} 关 · ${lv.name}</span><span class="summary-row-time">${formatTime(t)}</span>`;
+    summaryList.appendChild(row);
+  }
+  summaryTotalTime.textContent = formatTime(totalSec);
+}
+
+function findNextUnclearedIndex() {
+  for (let i = 1; i <= LEVELS.length; i++) {
+    const idx = (currentLevelIndex + i) % LEVELS.length;
+    if (!levelClearTimes.has(LEVELS[idx].id)) {
+      return idx;
+    }
+  }
+  return (currentLevelIndex + 1) % LEVELS.length;
 }
 
 function syncUI() {
@@ -78,7 +106,19 @@ function syncUI() {
   progressBadgeEl.textContent = `已填充 ${gameState.path.length} / 49`;
 
   undoBtn.disabled = !gameState.canUndo();
-  hintBtn.disabled = gameState.completed;
+
+  // Hint button: max 3 per level, and locked until player makes a manual move after each hint
+  const hintsLeft = gameState.getHintsRemaining();
+  hintBtn.disabled = !gameState.canUseHint();
+  if (gameState.completed) {
+    hintBtn.textContent = `提示 (${hintsLeft})`;
+  } else if (hintsLeft === 0) {
+    hintBtn.textContent = '提示已用完 (0/3)';
+  } else if (gameState.hintLockedUntilMove) {
+    hintBtn.textContent = `请先操作一步 (${hintsLeft})`;
+  } else {
+    hintBtn.textContent = `提示 (${hintsLeft})`;
+  }
 
   if (gameState.errorLocked) {
     errorText.textContent = gameState.errorMessage;
@@ -93,16 +133,23 @@ function syncUI() {
 
   if (gameState.completed) {
     stopTimer();
-    clearedLevels.add(lv.id);
-    renderLevelTabs();
+    const allCleared = levelClearTimes.size === LEVELS.length;
 
-    const isLast = currentLevelIndex === LEVELS.length - 1;
-    winTitle.textContent = isLast ? '全部三关完美通关！' : `第 ${lv.id} 关完成！`;
-    winStats.textContent = `用时 ${formatTime(elapsedSec)} · 完美填满 49 格`;
-    nextLevelBtn.textContent = isLast ? '再玩一遍' : '下一关';
-    winBanner.classList.remove('hidden');
+    if (allCleared) {
+      winBanner.classList.add('hidden');
+      renderSummaryCard();
+      summaryCard.classList.remove('hidden');
+    } else {
+      summaryCard.classList.add('hidden');
+      const nextIdx = findNextUnclearedIndex();
+      winTitle.textContent = `第 ${lv.id} 关完成！`;
+      winStats.textContent = `本关用时 ${formatTime(levelClearTimes.get(lv.id) ?? elapsedSec)} · 完美填满 49 格`;
+      nextLevelBtn.textContent = `进入第 ${LEVELS[nextIdx].id} 关`;
+      winBanner.classList.remove('hidden');
+    }
   } else {
     winBanner.classList.add('hidden');
+    summaryCard.classList.add('hidden');
   }
 
   boardScene.syncState(gameState);
@@ -119,16 +166,20 @@ function loadLevel(idx) {
 
 function handleWinTransition(wasCompleted) {
   if (!wasCompleted && gameState.completed) {
+    stopTimer();
+    levelClearTimes.set(gameState.level.id, elapsedSec);
+    renderLevelTabs();
+    boardScene.setPointerPull(0, 0, false);
     boardScene.triggerWinCelebration();
   }
 }
 
-// Pointer Interactions (unified Mouse + Touch)
+// Pointer Interactions (unified Mouse + Touch with clamped continuous tracking)
 let activePointerId = null;
 
 boardHost.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
-  const cell = boardScene.clientToGrid(e.clientX, e.clientY);
+  const cell = boardScene.clientToGrid(e.clientX, e.clientY, false);
   if (!cell) return;
 
   const wasCompleted = gameState.completed;
@@ -138,6 +189,7 @@ boardHost.addEventListener('pointerdown', (e) => {
     activePointerId = e.pointerId;
     boardHost.setPointerCapture(e.pointerId);
     startTimerIfNeeded();
+    boardScene.setPointerPull(e.clientX, e.clientY, !gameState.completed);
     if (res.changed) {
       if (gameState.lastHitAnchor && gameState.lastHitAnchor !== prevHit) {
         boardScene.pulseAnchor(gameState.lastHitAnchor);
@@ -150,7 +202,12 @@ boardHost.addEventListener('pointerdown', (e) => {
 
 boardHost.addEventListener('pointermove', (e) => {
   if (!gameState.isDrawing || e.pointerId !== activePointerId) return;
-  const cell = boardScene.clientToGrid(e.clientX, e.clientY);
+
+  // Always update silky elastic pipe tip toward live cursor
+  boardScene.setPointerPull(e.clientX, e.clientY, true);
+
+  // Clamp coordinates to board edges during active drag so fast swipes never break
+  const cell = boardScene.clientToGrid(e.clientX, e.clientY, true);
   if (!cell) return;
 
   const wasCompleted = gameState.completed;
@@ -171,6 +228,7 @@ function finishPointer(e) {
     boardHost.releasePointerCapture(e.pointerId);
   }
   activePointerId = null;
+  boardScene.setPointerPull(0, 0, false);
 
   const wasCompleted = gameState.completed;
   gameState.endStroke();
@@ -206,8 +264,12 @@ resetBtn.addEventListener('click', () => {
 });
 
 nextLevelBtn.addEventListener('click', () => {
-  const nextIdx = (currentLevelIndex + 1) % LEVELS.length;
-  loadLevel(nextIdx);
+  loadLevel(findNextUnclearedIndex());
+});
+
+restartAllBtn.addEventListener('click', () => {
+  levelClearTimes.clear();
+  loadLevel(0);
 });
 
 howtoToggle.addEventListener('click', () => {

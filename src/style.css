@@ -219,8 +219,102 @@ body {
 }
 
 .error-banner.hidden,
-.win-banner.hidden {
+.win-banner.hidden,
+.summary-card.hidden {
   display: none;
+}
+
+/* All-Clear Time Summary Card */
+.summary-card {
+  background: linear-gradient(155deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1.5px solid #4ade80;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: slideFadeIn 0.26s ease-out;
+}
+
+.summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.summary-title {
+  font-size: 16px;
+  color: #14532d;
+}
+
+.summary-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803d;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #86efac;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  color: #1f2937;
+}
+
+.summary-row-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #15803d;
+}
+
+.summary-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #14532d;
+}
+
+.summary-total-time {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: #15803d;
+}
+
+.summary-restart-btn {
+  width: 100%;
+  height: 40px;
+  border: none;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.summary-restart-btn:hover {
+  background: #15803d;
+}
+
+.summary-restart-btn:active {
+  transform: scale(0.985);
 }
 
 /* Win Banner */

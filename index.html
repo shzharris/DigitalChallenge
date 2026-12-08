@@ -41,7 +41,7 @@
         <!-- Action Buttons: Undo & Hint -->
         <div class="action-row">
           <button class="pill-btn" id="undoBtn" type="button" disabled>撤销</button>
-          <button class="pill-btn" id="hintBtn" type="button">提示</button>
+          <button class="pill-btn" id="hintBtn" type="button">提示 (3)</button>
         </div>
 
         <!-- Pause Error Alert Banner (Matches Reference Fig 2) -->
@@ -49,7 +49,7 @@
           <span id="errorText">抱歉！请按照数字顺序进行。</span>
         </div>
 
-        <!-- Win Completion Banner (Keeps Fig 4 finished artwork fully visible) -->
+        <!-- Single Level Win Completion Banner -->
         <div class="win-banner hidden" id="winBanner" role="status">
           <div class="win-info">
             <strong class="win-title" id="winTitle">恭喜通关！</strong>
@@ -57,6 +57,20 @@
           </div>
           <button class="win-next-btn" id="nextLevelBtn" type="button">下一关</button>
         </div>
+
+        <!-- All 3 Levels Cleared Time Summary Card -->
+        <section class="summary-card hidden" id="summaryCard" aria-label="全部通关用时统计">
+          <div class="summary-header">
+            <strong class="summary-title">全部三关完美通关！</strong>
+            <span class="summary-badge">3 / 3</span>
+          </div>
+          <div class="summary-list" id="summaryList"></div>
+          <div class="summary-total-row">
+            <span>总用时</span>
+            <strong class="summary-total-time" id="summaryTotalTime">00:00</strong>
+          </div>
+          <button class="summary-restart-btn" id="restartAllBtn" type="button">重新挑战全部关卡</button>
+        </section>
 
         <!-- Collapsible How-to-Play Card with Reference Icons + Fixed Tutorial Video -->
         <section class="howto-card" id="howtoCard">
