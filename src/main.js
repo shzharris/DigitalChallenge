@@ -174,6 +174,15 @@ function handleWinTransition(wasCompleted) {
   }
 }
 
+function canStepFromHead(dRow, dCol) {
+  const head = gameState.getHead();
+  if (!head) return false;
+  const nr = head[0] + dRow;
+  const nc = head[1] + dCol;
+  if (nr < 0 || nr >= gameState.size || nc < 0 || nc >= gameState.size) return false;
+  return !gameState.isInPath(nr, nc);
+}
+
 // Pointer Interactions (unified Mouse + Touch with clamped continuous tracking)
 let activePointerId = null;
 
@@ -189,7 +198,7 @@ boardHost.addEventListener('pointerdown', (e) => {
     activePointerId = e.pointerId;
     boardHost.setPointerCapture(e.pointerId);
     startTimerIfNeeded();
-    boardScene.setPointerPull(e.clientX, e.clientY, !gameState.completed);
+    boardScene.setPointerPull(e.clientX, e.clientY, !gameState.completed, canStepFromHead);
     if (res.changed) {
       if (gameState.lastHitAnchor && gameState.lastHitAnchor !== prevHit) {
         boardScene.pulseAnchor(gameState.lastHitAnchor);
@@ -203,23 +212,23 @@ boardHost.addEventListener('pointerdown', (e) => {
 boardHost.addEventListener('pointermove', (e) => {
   if (!gameState.isDrawing || e.pointerId !== activePointerId) return;
 
-  // Always update silky elastic pipe tip toward live cursor
-  boardScene.setPointerPull(e.clientX, e.clientY, true);
-
   // Clamp coordinates to board edges during active drag so fast swipes never break
   const cell = boardScene.clientToGrid(e.clientX, e.clientY, true);
-  if (!cell) return;
-
-  const wasCompleted = gameState.completed;
-  const prevHit = gameState.lastHitAnchor;
-  const changed = gameState.dragTo(cell[0], cell[1]);
-  if (changed) {
-    if (gameState.lastHitAnchor && gameState.lastHitAnchor !== prevHit) {
-      boardScene.pulseAnchor(gameState.lastHitAnchor);
+  if (cell) {
+    const wasCompleted = gameState.completed;
+    const prevHit = gameState.lastHitAnchor;
+    const changed = gameState.dragTo(cell[0], cell[1]);
+    if (changed) {
+      if (gameState.lastHitAnchor && gameState.lastHitAnchor !== prevHit) {
+        boardScene.pulseAnchor(gameState.lastHitAnchor);
+      }
+      handleWinTransition(wasCompleted);
+      syncUI();
     }
-    handleWinTransition(wasCompleted);
-    syncUI();
   }
+
+  // Update silky elastic pipe tip toward live cursor (both forward & backward)
+  boardScene.setPointerPull(e.clientX, e.clientY, !gameState.completed, canStepFromHead);
 });
 
 function finishPointer(e) {

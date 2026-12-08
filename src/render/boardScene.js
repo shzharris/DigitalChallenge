@@ -155,13 +155,13 @@ export class BoardScene {
     return [row, col];
   }
 
-  setPointerPull(clientX, clientY, isDrawing) {
+  setPointerPull(clientX, clientY, isDrawing, canStepDir = null) {
     if (!isDrawing) {
-      this.pipeRenderer.setPointerPull(null, false);
+      this.pipeRenderer.setPointerPull(null, false, null);
       return;
     }
     const world = this.clientToWorld(clientX, clientY);
-    this.pipeRenderer.setPointerPull(world, true);
+    this.pipeRenderer.setPointerPull(world, true, canStepDir);
   }
 
   buildStaticBoard() {

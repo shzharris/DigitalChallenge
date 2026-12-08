@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const COLOR_START = new THREE.Color('#68dc1f');
 const COLOR_MID = new THREE.Color('#2ec037');
-const COLOR_END = new THREE.Color('#0c9237');
+const COLOR_END = new THREE.Color('#129d3e');
 
 function samplePipeColor(t, outColor) {
   if (t < 0.5) {
@@ -16,7 +16,7 @@ function samplePipeColor(t, outColor) {
 /**
  * Converts a 2D polyline into a smooth rounded-corner polyline.
  */
-function buildRoundedCenterline(points2D, cornerRadius = 0.37, arcSteps = 9) {
+function buildRoundedCenterline(points2D, cornerRadius = 0.36, arcSteps = 9) {
   if (points2D.length <= 1) return points2D.slice();
 
   const out = [points2D[0].clone()];
@@ -40,7 +40,7 @@ function buildRoundedCenterline(points2D, cornerRadius = 0.37, arcSteps = 9) {
       continue;
     }
 
-    const r = Math.min(cornerRadius, len1 * 0.46, len2 * 0.46);
+    const r = Math.min(cornerRadius, len1 * 0.48, len2 * 0.48);
     const pStart = curr.clone().addScaledVector(v1, r);
     const pEnd = curr.clone().addScaledVector(v2, r);
 
@@ -87,35 +87,28 @@ const TUBE_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = vec3(0.0, 0.0, 1.0);
-    // Primary key light from upper-left to sculpt true 3D cylindrical tube volume
-    vec3 L1 = normalize(vec3(-0.42, 0.56, 0.71));
-    // Soft bounce light from lower-right
-    vec3 L2 = normalize(vec3(0.45, -0.50, 0.74));
+    // Clean upper-left key light + balanced fill for bright, modern 3D satin tube look
+    vec3 L1 = normalize(vec3(-0.36, 0.52, 0.77));
+    vec3 L2 = normalize(vec3(0.42, -0.45, 0.79));
 
     float ndl1 = max(dot(N, L1), 0.0);
     float ndl2 = max(dot(N, L2), 0.0);
 
-    // Cylindrical edge depth darkening (makes the pipe look unmistakably round & tubular)
-    float edgeAO = mix(0.68, 1.04, pow(clamp(N.z, 0.0, 1.0), 0.55));
+    // Subtle cylindrical edge depth without muddying the vibrant green
+    float edgeAO = mix(0.80, 1.04, pow(clamp(N.z, 0.0, 1.0), 0.55));
+    vec3 lit = vColor * edgeAO * (0.68 + 0.34 * ndl1 + 0.12 * ndl2);
 
-    // Diffuse lighting
-    vec3 lit = vColor * edgeAO * (0.58 + 0.44 * ndl1 + 0.14 * ndl2);
-
-    // Crisp glossy specular streak running along the top-left ridge of the 3D tube
+    // Smooth glossy cylindrical specular highlight along top-left ridge
     vec3 H = normalize(L1 + V);
-    float specBroad = pow(max(dot(N, H), 0.0), 14.0) * 0.24;
-    float specCrisp = pow(max(dot(N, H), 0.0), 56.0) * 0.36;
-    lit += vec3(0.88, 1.0, 0.90) * (specBroad + specCrisp);
-
-    // Subtle fresnel rim sheen along outer edges
-    float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.4) * 0.10;
-    lit += vec3(0.75, 1.0, 0.80) * rim;
+    float specBroad = pow(max(dot(N, H), 0.0), 12.0) * 0.20;
+    float specCrisp = pow(max(dot(N, H), 0.0), 48.0) * 0.28;
+    lit += vec3(0.92, 1.0, 0.94) * (specBroad + specCrisp);
 
     // Celebratory win shimmer wave sweeping from 1 -> N
     if (uShimmerActive > 0.5) {
       float dist = abs(vArcT - uShimmerCenter);
-      float boost = max(0.0, 1.0 - dist / 0.15) * 0.42;
-      lit += vec3(0.85, 1.0, 0.85) * boost;
+      float boost = max(0.0, 1.0 - dist / 0.15) * 0.38;
+      lit += vec3(0.88, 1.0, 0.88) * boost;
     }
 
     gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
@@ -123,7 +116,9 @@ const TUBE_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 /**
- * 2.5D Glossy Cylindrical Pipe Renderer with continuous elastic tip tracking.
+ * 2.5D Glossy Cylindrical Pipe Renderer:
+ * - True semicircular hemispherical endcaps at both start and end (outward CCW winding).
+ * - Continuous pixel-smooth forward & backward tip gliding synced to rAF (zero pointermove stutter).
  */
 export class PipeRenderer {
   constructor(parentGroup) {
@@ -131,8 +126,8 @@ export class PipeRenderer {
     this.group.position.z = 0.06;
     parentGroup.add(this.group);
 
-    this.pipeRadius = 0.345;
-    this.pipeHeight = 0.28;
+    this.pipeRadius = 0.37;
+    this.pipeHeight = 0.24;
     this.profileSegs = 14;
 
     this.pipeMaterial = new THREE.ShaderMaterial({
@@ -147,7 +142,7 @@ export class PipeRenderer {
     this.shadowMaterial = new THREE.MeshBasicMaterial({
       color: 0x093514,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.13,
       depthWrite: false
     });
 
@@ -157,11 +152,11 @@ export class PipeRenderer {
     this.basePoints = [];
     this.totalCells = 49;
 
-    // Smooth tip interpolation state
+    // Continuous smooth tip offset relative to basePoints[last]
     this.targetTipOffset = new THREE.Vector2(0, 0);
     this.currentTipOffset = new THREE.Vector2(0, 0);
     this.lastRenderedOffset = new THREE.Vector2(999, 999);
-    this.needsRebuild = false;
+    this.isDirty = false;
 
     this.shimmerTime = -1;
   }
@@ -179,71 +174,136 @@ export class PipeRenderer {
     }
   }
 
+  /**
+   * Updates discrete path centers and smoothly preserves the physical tip position
+   * across cell transitions (both forward and backward) so there is zero visual jump!
+   */
   update(worldPoints, totalCells = 49) {
     const prevLen = this.basePoints.length;
-    const prevHead = prevLen > 0 ? this.basePoints[prevLen - 1] : null;
-    const nextHead = worldPoints.length > 0 ? worldPoints[worldPoints.length - 1] : null;
+    const prevWorldTip =
+      prevLen > 0
+        ? this.basePoints[prevLen - 1].clone().add(this.currentTipOffset)
+        : null;
 
     this.basePoints = worldPoints.map((p) => p.clone());
     this.totalCells = totalCells;
 
-    // When advancing by 1 cell, start tip slightly behind the new center so it glides into place smoothly
-    if (prevHead && nextHead && worldPoints.length === prevLen + 1) {
-      const dx = prevHead.x - nextHead.x;
-      const dy = prevHead.y - nextHead.y;
-      this.currentTipOffset.set(dx * 0.45, dy * 0.45);
-    } else if (worldPoints.length === 0) {
+    if (worldPoints.length === 0) {
+      this.currentTipOffset.set(0, 0);
+      this.targetTipOffset.set(0, 0);
+    } else if (prevWorldTip && Math.abs(worldPoints.length - prevLen) === 1) {
+      // Keep the visual tip at its exact previous world position so crossing a cell boundary
+      // forward OR backward is 100% continuous with zero snap!
+      const newHead = this.basePoints[this.basePoints.length - 1];
+      const delta = prevWorldTip.sub(newHead);
+      // Clamp to 0.92 cell length to prevent any extreme lag
+      if (delta.length() > 0.92) {
+        delta.setLength(0.92);
+      }
+      this.currentTipOffset.copy(delta);
+    } else if (worldPoints.length !== prevLen) {
+      // Large jump (reset / undo / hint)
       this.currentTipOffset.set(0, 0);
       this.targetTipOffset.set(0, 0);
     }
 
-    this.needsRebuild = true;
-    this.rebuildMesh();
+    this.isDirty = true;
   }
 
   /**
-   * Smoothly pulls the pipe tip slightly toward the live pointer along the dominant axis while dragging.
+   * Sets live pointer target during dragging:
+   * - Forward: glides smoothly toward the cursor along the dominant orthogonal axis (up to 0.48 cell).
+   * - Backward: glides smoothly back along the previous segment as the cursor retreats!
    */
-  setPointerPull(worldPos, isDrawing) {
+  setPointerPull(worldPos, isDrawing, canStepDir = null) {
     if (!isDrawing || this.basePoints.length === 0 || !worldPos) {
       this.targetTipOffset.set(0, 0);
       return;
     }
+
     const head = this.basePoints[this.basePoints.length - 1];
     const dx = worldPos.x - head.x;
     const dy = worldPos.y - head.y;
-    const maxPull = 0.36;
+    const maxPull = 0.46;
 
-    // Constrain elastic pull to dominant orthogonal direction for crisp tube feel
+    // Determine dominant axis
+    let axisX = 0;
+    let axisY = 0;
+    let amount = 0;
+
     if (Math.abs(dx) >= Math.abs(dy)) {
-      this.targetTipOffset.set(Math.max(-maxPull, Math.min(maxPull, dx * 0.65)), 0);
+      axisX = dx >= 0 ? 1 : -1;
+      amount = Math.min(maxPull, Math.abs(dx));
     } else {
-      this.targetTipOffset.set(0, Math.max(-maxPull, Math.min(maxPull, dy * 0.65)));
+      axisY = dy >= 0 ? 1 : -1;
+      amount = Math.min(maxPull, Math.abs(dy));
     }
+
+    if (amount < 0.03) {
+      this.targetTipOffset.set(0, 0);
+      return;
+    }
+
+    // Check if pulling backward along the last segment -> always allow smooth retraction!
+    if (this.basePoints.length >= 2) {
+      const prev = this.basePoints[this.basePoints.length - 2];
+      const backX = Math.sign(prev.x - head.x);
+      const backY = Math.sign(prev.y - head.y);
+      if (axisX === backX && axisY === backY) {
+        this.targetTipOffset.set(axisX * amount, axisY * amount);
+        return;
+      }
+    }
+
+    // Pulling forward: only stretch if that neighbor cell is open (prevents visually poking into walls/self)
+    if (canStepDir) {
+      const dCol = axisX;
+      const dRow = -axisY; // Three.js +Y is up (-row)
+      if (!canStepDir(dRow, dCol)) {
+        this.targetTipOffset.set(0, 0);
+        return;
+      }
+    }
+
+    this.targetTipOffset.set(axisX * amount, axisY * amount);
   }
 
   rebuildMesh() {
     this.disposeCurrent();
-    this.needsRebuild = false;
+    this.isDirty = false;
     this.lastRenderedOffset.copy(this.currentTipOffset);
 
     const countPts = this.basePoints.length;
     if (countPts === 0) return;
 
-    // Build effective points including smooth elastic tip
+    // Build effective centerline with continuous smooth tip
     const effectivePoints = this.basePoints.map((p) => p.clone());
     const tipDist = this.currentTipOffset.length();
-    if (tipDist > 0.012) {
+
+    if (tipDist > 0.008) {
       const head = effectivePoints[effectivePoints.length - 1];
       const pulled = head.clone().add(this.currentTipOffset);
-      // If pulled in same/opposite direction of last segment, just move last point; else append smooth elbow
+
       if (effectivePoints.length >= 2) {
         const prev = effectivePoints[effectivePoints.length - 2];
-        const segDir = new THREE.Vector2().subVectors(head, prev).normalize();
+        const segVec = new THREE.Vector2().subVectors(head, prev);
+        const segLen = segVec.length();
+        const segDir = segLen > 1e-4 ? segVec.clone().divideScalar(segLen) : new THREE.Vector2(1, 0);
         const pullDir = this.currentTipOffset.clone().normalize();
-        if (Math.abs(segDir.dot(pullDir)) > 0.9) {
+        const alignment = segDir.dot(pullDir);
+
+        if (alignment > 0.9) {
+          // Extending straight forward along last segment
           effectivePoints[effectivePoints.length - 1] = pulled;
+        } else if (alignment < -0.9) {
+          // Retracting smoothly backward along last segment
+          if (tipDist < segLen - 0.02) {
+            effectivePoints[effectivePoints.length - 1] = pulled;
+          } else {
+            effectivePoints.pop();
+          }
         } else {
+          // Turning 90 degrees smoothly
           effectivePoints.push(pulled);
         }
       } else {
@@ -251,12 +311,12 @@ export class PipeRenderer {
       }
     }
 
-    // Single stationary point: glossy 3D half-sphere cap
+    // Single stationary cell: smooth 3D circular dome
     if (effectivePoints.length === 1) {
       const p = effectivePoints[0];
       const geo = new THREE.SphereGeometry(
         this.pipeRadius,
-        28,
+        32,
         14,
         0,
         Math.PI * 2,
@@ -282,10 +342,16 @@ export class PipeRenderer {
       this.pipeMesh = new THREE.Mesh(geo, this.pipeMaterial);
       this.pipeMesh.position.z = 0.02;
       this.group.add(this.pipeMesh);
+
+      const sGeo = new THREE.CircleGeometry(this.pipeRadius * 1.05, 32);
+      sGeo.translate(p.x, p.y, 0);
+      this.shadowMesh = new THREE.Mesh(sGeo, this.shadowMaterial);
+      this.shadowMesh.position.set(0.03, -0.05, -0.03);
+      this.group.add(this.shadowMesh);
       return;
     }
 
-    const centerline = buildRoundedCenterline(effectivePoints, 0.37, 8);
+    const centerline = buildRoundedCenterline(effectivePoints, 0.36, 9);
 
     const arcLengths = [0];
     let totalLen = 0;
@@ -330,6 +396,7 @@ export class PipeRenderer {
       tangents.push(new THREE.Vector2(tx / len, ty / len));
     }
 
+    // 1. Extruded cylindrical tube body
     for (let i = 0; i < centerline.length; i++) {
       const pt = centerline[i];
       const tan = tangents[i];
@@ -338,7 +405,7 @@ export class PipeRenderer {
       samplePipeColor(tNorm * maxColorProgress, tmpColor);
 
       for (let s = 0; s <= segs; s++) {
-        const theta = (s / segs) * Math.PI;
+        const theta = (s / segs) * Math.PI; // 0 (right) -> PI/2 (top) -> PI (left)
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
 
@@ -358,11 +425,11 @@ export class PipeRenderer {
       }
 
       shadowPositions.push(
-        pt.x + right.x * (this.pipeRadius * 1.06),
-        pt.y + right.y * (this.pipeRadius * 1.06),
+        pt.x + right.x * (this.pipeRadius * 1.05),
+        pt.y + right.y * (this.pipeRadius * 1.05),
         0,
-        pt.x - right.x * (this.pipeRadius * 1.06),
-        pt.y - right.y * (this.pipeRadius * 1.06),
+        pt.x - right.x * (this.pipeRadius * 1.05),
+        pt.y - right.y * (this.pipeRadius * 1.05),
         0
       );
 
@@ -385,24 +452,29 @@ export class PipeRenderer {
       }
     }
 
-    const addEndCap = (centerPt, dir2D, colorVal, tVal) => {
-      const capAzimuth = 12;
-      const capElev = 6;
+    // 2. True semicircular hemispherical endcaps with guaranteed outward (+Z) CCW winding
+    const addSemicircularCap = (centerPt, outDir, colorVal, tVal) => {
+      const capAzimuth = 16;
+      const capElev = 8;
       const baseIndex = positions.length / 3;
-      const right = new THREE.Vector2(dir2D.y, -dir2D.x);
+
+      // Orthonormal right-handed 2D basis: u = outDir, v = 90deg CCW from u
+      const u = outDir.clone().normalize();
+      const v = new THREE.Vector2(-u.y, u.x);
 
       for (let e = 0; e <= capElev; e++) {
-        const phi = (e / capElev) * (Math.PI / 2);
+        const phi = (e / capElev) * (Math.PI / 2); // 0 (outer rim) -> PI/2 (center apex)
         const cosP = Math.cos(phi);
         const sinP = Math.sin(phi);
 
         for (let a = 0; a <= capAzimuth; a++) {
-          const ang = (a / capAzimuth) * Math.PI - Math.PI / 2;
+          // Sweep CCW from -PI/2 (-v) through 0 (+u) to +PI/2 (+v)
+          const ang = -Math.PI / 2 + (a / capAzimuth) * Math.PI;
           const cosA = Math.cos(ang);
           const sinA = Math.sin(ang);
 
-          const dx = dir2D.x * cosA + right.x * sinA;
-          const dy = dir2D.y * cosA + right.y * sinA;
+          const dx = u.x * cosA + v.x * sinA;
+          const dy = u.y * cosA + v.y * sinA;
 
           const px = centerPt.x + dx * (cosP * this.pipeRadius);
           const py = centerPt.y + dy * (cosP * this.pipeRadius);
@@ -427,8 +499,23 @@ export class PipeRenderer {
           const i1 = i0 + 1;
           const i2 = i0 + rowStride;
           const i3 = i2 + 1;
-          indices.push(i0, i1, i2);
-          indices.push(i1, i3, i2);
+          // CCW winding facing +Z: (i0 -> i1 is CCW along rim, i0 -> i2 goes inward)
+          indices.push(i0, i1, i3);
+          indices.push(i0, i3, i2);
+        }
+      }
+
+      // Matching semicircular shadow fan
+      const sCenterIdx = shadowPositions.length / 3;
+      shadowPositions.push(centerPt.x, centerPt.y, 0);
+      const sRadius = this.pipeRadius * 1.05;
+      for (let a = 0; a <= capAzimuth; a++) {
+        const ang = -Math.PI / 2 + (a / capAzimuth) * Math.PI;
+        const dx = u.x * Math.cos(ang) + v.x * Math.sin(ang);
+        const dy = u.y * Math.cos(ang) + v.y * Math.sin(ang);
+        shadowPositions.push(centerPt.x + dx * sRadius, centerPt.y + dy * sRadius, 0);
+        if (a > 0) {
+          shadowIndices.push(sCenterIdx, sCenterIdx + a, sCenterIdx + a + 1);
         }
       }
     };
@@ -436,8 +523,8 @@ export class PipeRenderer {
     const startColor = samplePipeColor(0, new THREE.Color());
     const endColor = samplePipeColor(maxColorProgress, new THREE.Color());
 
-    addEndCap(centerline[0], tangents[0].clone().negate(), startColor, 0);
-    addEndCap(
+    addSemicircularCap(centerline[0], tangents[0].clone().negate(), startColor, 0);
+    addSemicircularCap(
       centerline[centerline.length - 1],
       tangents[tangents.length - 1].clone(),
       endColor,
@@ -459,7 +546,7 @@ export class PipeRenderer {
     shadowGeo.setAttribute('position', new THREE.Float32BufferAttribute(shadowPositions, 3));
     shadowGeo.setIndex(shadowIndices);
     this.shadowMesh = new THREE.Mesh(shadowGeo, this.shadowMaterial);
-    this.shadowMesh.position.set(0.04, -0.06, -0.03);
+    this.shadowMesh.position.set(0.03, -0.05, -0.03);
     this.group.add(this.shadowMesh);
   }
 
@@ -469,13 +556,18 @@ export class PipeRenderer {
   }
 
   tick(dt) {
-    // Smooth exponential interpolation for silky elastic tip tracking
+    // Smooth critically-damped tracking for silky 60/120fps forward & backward glide
     if (this.basePoints.length > 0) {
-      const lerpFactor = 1 - Math.exp(-22 * dt);
+      const lerpFactor = 1 - Math.exp(-26 * dt);
       this.currentTipOffset.lerp(this.targetTipOffset, lerpFactor);
-      if (this.currentTipOffset.distanceTo(this.lastRenderedOffset) > 0.004) {
+      if (this.currentTipOffset.distanceTo(this.targetTipOffset) < 0.002) {
+        this.currentTipOffset.copy(this.targetTipOffset);
+      }
+      if (this.isDirty || this.currentTipOffset.distanceTo(this.lastRenderedOffset) > 0.0025) {
         this.rebuildMesh();
       }
+    } else if (this.isDirty) {
+      this.rebuildMesh();
     }
 
     if (this.shimmerTime >= 0) {
