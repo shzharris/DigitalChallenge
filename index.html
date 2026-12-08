@@ -30,7 +30,15 @@
 
         <div class="level-subbar">
           <span class="level-title" id="levelTitle">第 1 关 · 轻松入门</span>
-          <span class="progress-badge" id="progressBadge">已填充 0 / 49</span>
+          <div class="subbar-right">
+            <button class="demo-trigger-btn" id="demoTriggerBtn" type="button">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <span>玩法演示</span>
+            </button>
+            <span class="progress-badge" id="progressBadge">已填充 0 / 49</span>
+          </div>
         </div>
 
         <!-- Three.js 2.5D Interactive Board -->
@@ -115,23 +123,38 @@
                 <p>填充每个单元格</p>
               </div>
             </div>
-
-            <div class="tutorial-video-box">
-              <div class="tutorial-video-label">玩法动态演示</div>
-              <video
-                class="tutorial-video"
-                src="./tutorial.mp4"
-                autoplay
-                loop
-                muted
-                playsinline
-                preload="auto"
-              ></video>
-            </div>
           </div>
         </section>
       </section>
     </main>
+
+    <!-- Tutorial Video Modal -->
+    <div class="modal-backdrop hidden" id="demoModal" role="dialog" aria-modal="true" aria-labelledby="demoModalTitle">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 class="modal-title" id="demoModalTitle">玩法演示</h2>
+          <button class="modal-close-icon" id="demoCloseIcon" type="button" aria-label="关闭弹窗">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <p class="modal-desc">按顺序连接所有数字，同时填满每个空格且不能交叉。</p>
+        <div class="modal-video-wrap">
+          <video
+            class="modal-tutorial-video"
+            id="demoVideo"
+            src="./tutorial.mp4"
+            loop
+            muted
+            playsinline
+            preload="auto"
+          ></video>
+        </div>
+        <button class="modal-close-btn" id="demoCloseBtn" type="button">关闭</button>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

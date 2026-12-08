@@ -23,6 +23,11 @@ const summaryTotalTime = document.getElementById('summaryTotalTime');
 const restartAllBtn = document.getElementById('restartAllBtn');
 const howtoCard = document.getElementById('howtoCard');
 const howtoToggle = document.getElementById('howtoToggle');
+const demoTriggerBtn = document.getElementById('demoTriggerBtn');
+const demoModal = document.getElementById('demoModal');
+const demoVideo = document.getElementById('demoVideo');
+const demoCloseIcon = document.getElementById('demoCloseIcon');
+const demoCloseBtn = document.getElementById('demoCloseBtn');
 
 let currentLevelIndex = 0;
 const levelClearTimes = new Map(); // levelId -> seconds
@@ -284,6 +289,29 @@ restartAllBtn.addEventListener('click', () => {
 howtoToggle.addEventListener('click', () => {
   const collapsed = howtoCard.classList.toggle('collapsed');
   howtoToggle.setAttribute('aria-expanded', String(!collapsed));
+});
+
+function openDemoModal() {
+  demoModal.classList.remove('hidden');
+  demoVideo.currentTime = 0;
+  demoVideo.play().catch(() => {});
+}
+
+function closeDemoModal() {
+  demoModal.classList.add('hidden');
+  demoVideo.pause();
+}
+
+demoTriggerBtn.addEventListener('click', openDemoModal);
+demoCloseIcon.addEventListener('click', closeDemoModal);
+demoCloseBtn.addEventListener('click', closeDemoModal);
+demoModal.addEventListener('click', (e) => {
+  if (e.target === demoModal) closeDemoModal();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !demoModal.classList.contains('hidden')) {
+    closeDemoModal();
+  }
 });
 
 // Initialize Level 1
