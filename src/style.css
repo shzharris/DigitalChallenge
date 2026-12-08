@@ -1,0 +1,418 @@
+:root {
+  --bg-page: #f5f3ee;
+  --bg-card: #ffffff;
+  --text-main: #181a1f;
+  --text-sub: #6b7280;
+  --border-soft: #e5e7eb;
+  --border-btn: #374151;
+  --btn-disabled-bg: #e5e7eb;
+  --btn-disabled-text: #9ca3af;
+  --green-accent: #2db335;
+  --error-bg: #fff1f2;
+  --error-border: #f43f5e;
+  --error-text: #1f2937;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px 14px 36px;
+}
+
+.page-shell {
+  width: 100%;
+  max-width: 492px;
+}
+
+.game-card {
+  background: var(--bg-card);
+  border-radius: 20px;
+  padding: 18px 20px 22px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Top bar & Level Tabs */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.level-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.level-tab {
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.level-tab:hover {
+  border-color: #111827;
+}
+
+.level-tab.active {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+.level-tab.cleared:not(.active) {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.top-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timer-pill {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5563;
+  background: #f3f4f6;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.icon-btn:hover {
+  border-color: #111827;
+  color: #111827;
+  background: #f9fafb;
+}
+
+.level-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 0 2px;
+}
+
+.level-title {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.progress-badge {
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Three.js Board */
+.board-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-canvas-host {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.board-canvas-host.locked {
+  cursor: not-allowed;
+}
+
+/* Twin Pill Action Buttons (Undo / Hint) */
+.action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.pill-btn {
+  height: 44px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  border: 1.5px solid var(--border-btn);
+  background: #ffffff;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.1s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pill-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.pill-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.pill-btn:disabled {
+  background: var(--btn-disabled-bg);
+  border-color: transparent;
+  color: var(--btn-disabled-text);
+  cursor: not-allowed;
+}
+
+.pill-btn.undo-alert {
+  border-color: #ef4444;
+  color: #dc2626;
+  background: #fff5f5;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+}
+
+/* Pause Error Banner (Fig 2) */
+.error-banner {
+  background: var(--error-bg);
+  border: 2px solid var(--error-border);
+  border-radius: 10px;
+  padding: 13px 16px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--error-text);
+  animation: slideFadeIn 0.18s ease-out;
+}
+
+.error-banner.hidden,
+.win-banner.hidden {
+  display: none;
+}
+
+/* Win Banner */
+.win-banner {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1.5px solid #4ade80;
+  border-radius: 12px;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  animation: slideFadeIn 0.24s ease-out;
+}
+
+.win-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.win-title {
+  font-size: 15px;
+  color: #14532d;
+}
+
+.win-stats {
+  font-size: 13px;
+  color: #166534;
+}
+
+.win-next-btn {
+  border: none;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.win-next-btn:hover {
+  background: #15803d;
+}
+
+.win-next-btn:active {
+  transform: scale(0.97);
+}
+
+/* How-to-Play Collapsible Card */
+.howto-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.howto-header {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 15px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.chevron-icon {
+  transition: transform 0.2s ease;
+  color: #374151;
+}
+
+.howto-card.collapsed .chevron-icon {
+  transform: rotate(180deg);
+}
+
+.howto-card.collapsed .howto-body {
+  display: none;
+}
+
+.howto-body {
+  padding: 4px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.howto-icons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.howto-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.howto-item p {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #1f2937;
+}
+
+.icon-seq {
+  position: relative;
+  height: 54px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seq-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 16px;
+  background: linear-gradient(90deg, #65d61e, #109638);
+  border-radius: 999px;
+  z-index: 0;
+}
+
+.seq-dot {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #0d0f12;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-fill {
+  height: 54px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Embedded Fixed Tutorial Video */
+.tutorial-video-box {
+  border-top: 1px solid #f1f5f9;
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutorial-video-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  letter-spacing: 0.04em;
+}
+
+.tutorial-video {
+  width: 100%;
+  max-width: 210px;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  border: 1px solid #e5e7eb;
+  object-fit: cover;
+  background: #fafafa;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
+}
+
+@keyframes slideFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
