@@ -126,6 +126,16 @@ body {
   background: #f9fafb;
 }
 
+.icon-btn.muted {
+  color: #9ca3af;
+  border-color: #e5e7eb;
+  background: #f9fafb;
+}
+
+.hidden {
+  display: none !important;
+}
+
 .level-subbar {
   display: flex;
   align-items: center;
@@ -607,6 +617,112 @@ body {
 
 .modal-close-btn:active {
   transform: scale(0.985);
+}
+
+/* Full-screen Fireworks & Confetti Canvas */
+.celebration-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1200;
+}
+
+/* Festive Victory Modal */
+.victory-dialog {
+  position: relative;
+  max-width: 368px;
+  text-align: center;
+  background: linear-gradient(180deg, #fffdf5 0%, #f0fdf4 100%);
+  border: 2px solid #86efac;
+  padding: 26px 22px 22px;
+  gap: 12px;
+}
+
+.victory-close-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.victory-emblem {
+  font-size: 46px;
+  line-height: 1;
+  margin-bottom: 2px;
+  animation: emblemBounce 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.victory-heading {
+  font-size: 20px;
+  font-weight: 800;
+  color: #14532d;
+}
+
+.victory-subtitle {
+  font-size: 14px;
+  color: #166534;
+}
+
+.victory-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.victory-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.victory-primary-btn {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(22, 163, 74, 0.28);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.victory-primary-btn:hover {
+  filter: brightness(1.05);
+}
+
+.victory-primary-btn:active {
+  transform: scale(0.98);
+}
+
+.victory-secondary-btn {
+  width: 100%;
+  height: 38px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #374151;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.victory-secondary-btn:hover {
+  background: #ffffff;
+  border-color: #9ca3af;
+}
+
+@keyframes emblemBounce {
+  0% { transform: scale(0.4) rotate(-14deg); opacity: 0; }
+  60% { transform: scale(1.18) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 @keyframes fadeIn {

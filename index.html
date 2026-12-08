@@ -15,6 +15,25 @@
             <span class="timer-pill" id="timerDisplay">00:00</span>
             <button
               class="icon-btn"
+              id="soundBtn"
+              type="button"
+              title="音乐与音效开关"
+              aria-label="音乐与音效开关"
+              aria-pressed="true"
+            >
+              <svg class="sound-on-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg class="sound-off-icon hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
               id="resetBtn"
               type="button"
               title="重置本关"
@@ -57,28 +76,14 @@
           <span id="errorText">抱歉！请按照数字顺序进行。</span>
         </div>
 
-        <!-- Single Level Win Completion Banner -->
+        <!-- Compact Completed Bar (shown after dismissing victory modal) -->
         <div class="win-banner hidden" id="winBanner" role="status">
           <div class="win-info">
-            <strong class="win-title" id="winTitle">恭喜通关！</strong>
+            <strong class="win-title" id="winTitle">本关已通关！</strong>
             <span class="win-stats" id="winStats">用时 00:00 · 完美填满 49 格</span>
           </div>
-          <button class="win-next-btn" id="nextLevelBtn" type="button">下一关</button>
+          <button class="win-next-btn" id="reopenVictoryBtn" type="button">查看战绩</button>
         </div>
-
-        <!-- All 3 Levels Cleared Time Summary Card -->
-        <section class="summary-card hidden" id="summaryCard" aria-label="全部通关用时统计">
-          <div class="summary-header">
-            <strong class="summary-title">全部三关完美通关！</strong>
-            <span class="summary-badge">3 / 3</span>
-          </div>
-          <div class="summary-list" id="summaryList"></div>
-          <div class="summary-total-row">
-            <span>总用时</span>
-            <strong class="summary-total-time" id="summaryTotalTime">00:00</strong>
-          </div>
-          <button class="summary-restart-btn" id="restartAllBtn" type="button">重新挑战全部关卡</button>
-        </section>
 
         <!-- Collapsible How-to-Play Card with Reference Icons + Fixed Tutorial Video -->
         <section class="howto-card" id="howtoCard">
@@ -153,6 +158,36 @@
           ></video>
         </div>
         <button class="modal-close-btn" id="demoCloseBtn" type="button">关闭</button>
+      </div>
+    </div>
+
+    <!-- Festive Victory Modal (Single Level & All-3-Levels Summary) -->
+    <div class="modal-backdrop hidden" id="victoryModal" role="dialog" aria-modal="true" aria-labelledby="victoryModalTitle">
+      <div class="modal-dialog victory-dialog">
+        <button class="modal-close-icon victory-close-x" id="victoryCloseIcon" type="button" aria-label="关闭通关弹窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+
+        <div class="victory-emblem" aria-hidden="true">🎉</div>
+        <h2 class="victory-heading" id="victoryModalTitle">第 1 关完美通关！</h2>
+        <p class="victory-subtitle" id="victoryModalSubtitle">本关用时 00:00 · 完美填满 49 格</p>
+
+        <!-- Per-level breakdown (shown when all 3 levels are cleared) -->
+        <div class="victory-summary hidden" id="victorySummaryBox">
+          <div class="summary-list" id="summaryList"></div>
+          <div class="summary-total-row">
+            <span>总用时</span>
+            <strong class="summary-total-time" id="summaryTotalTime">00:00</strong>
+          </div>
+        </div>
+
+        <div class="victory-actions">
+          <button class="victory-primary-btn" id="victoryPrimaryBtn" type="button">进入第 2 关</button>
+          <button class="victory-secondary-btn" id="victorySecondaryBtn" type="button">欣赏成品</button>
+        </div>
       </div>
     </div>
 
